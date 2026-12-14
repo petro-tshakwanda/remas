@@ -1,0 +1,97 @@
+# REMAS stack: two MQTT brokers + two Ryu controllers + replicated agents.
+# All services use the host network so Mininet (running on the same Linux
+# host) reaches the controllers at 127.0.0.1:6653 and :6654, and agents reach
+# the REST interfaces at :8080 and :8081.  No component is a single instance:
+#   mqtt-a / mqtt-b  brokers; clients fail over in REMAS_MQTT_HOSTS order and
+#                    agents re-publish their retained knowledge on the survivor
+#   ryu-a / ryu-b    controllers; every switch connects to both (OpenFlow EQUAL
+#                    role), the flow builder fails over in REMAS_RYU_REST order
+# Experiment knobs are read from .env (see .env.example).
+# Secure profile (TLS + per-role credentials + ACL): see scripts/make_mqtt_security.sh
+x-agent: &agent
+  image: remas/agents:latest
+  network_mode: host
+  restart: on-failure
+  environment:
+    REMAS_MQTT_HOSTS: ${REMAS_MQTT_HOSTS:-127.0.0.1:1883,127.0.0.1:1884}
+    REMAS_MQTT_PASSDIR: ${REMAS_MQTT_PASSDIR:-}
+    REMAS_MQTT_CA: ${REMAS_MQTT_CA:-}
+    REMAS_RYU_REST: ${REMAS_RYU_REST:-http://127.0.0.1:8080,http://127.0.0.1:8081}
+    REMAS_SOUTHBOUND: ${REMAS_SOUTHBOUND:-bulk}
+    REMAS_PROTECTION: ${REMAS_PROTECTION:-1}
+    REMAS_PROTECTION_MODE: ${REMAS_PROTECTION_MODE:-node}
+    REMAS_HA_MODE: ${REMAS_HA_MODE:-warm}
+    REMAS_QOS: ${REMAS_QOS:-0}
+    REMAS_INTENTS: ${REMAS_INTENTS:-config/intents.yaml}
+    REMAS_HB_MS: ${REMAS_HB_MS:-50}
+    REMAS_HB_MISS: ${REMAS_HB_MISS:-3}
+    REMAS_GREEN_AUTO: ${REMAS_GREEN_AUTO:-1}
+    REMAS_LOG: ${REMAS_LOG:-INFO}
+  volumes:
+    - ./config:/app/config:ro
+    - ./secrets:/app/secrets:ro
+  depends_on: [mqtt-a, mqtt-b, ryu-a, ryu-b]
+
+services:
+  mqtt-a:
+    image: eclipse-mosquitto:2.0.18
+    network_mode: host
+    restart: unless-stopped
+    volumes:
+      - ./docker/${REMAS_MQTT_CONF_A:-mosquitto.conf}:/mosquitto/config/mosquitto.conf:ro
+      - ./secrets:/mosquitto/secrets:ro
+
+  mqtt-b:
+    image: eclipse-mosquitto:2.0.18
+    network_mode: host
+    restart: unless-stopped
+    volumes:
+      - ./docker/${REMAS_MQTT_CONF_B:-mosquitto-b.conf}:/mosquitto/config/mosquitto.conf:ro
+      - ./secrets:/mosquitto/secrets:ro
+
+  ryu-a:
+    build: {context: ., dockerfile: docker/ryu.Dockerfile}
+    image: remas/ryu:4.34
+    network_mode: host
+    restart: unless-stopped
+    environment: &ryuenv
+      REMAS_MQTT_HOSTS: ${REMAS_MQTT_HOSTS:-127.0.0.1:1883,127.0.0.1:1884}
+      REMAS_MQTT_USER: ${REMAS_EMITTER_USER:-}
+      REMAS_MQTT_PASS: ${REMAS_EMITTER_PASS:-}
+      REMAS_MQTT_CA: ${REMAS_MQTT_CA:-}
+      REMAS_EMITTER_ID: ryu-a
+    volumes:
+      - ./secrets:/app/secrets:ro
+    depends_on: [mqtt-a, mqtt-b]
+
+  ryu-b:
+    image: remas/ryu:4.34
+    network_mode: host
+    restart: unless-stopped
+    environment:
+      <<: *ryuenv
+      REMAS_EMITTER_ID: ryu-b
+    command: ["ryu-manager", "--observe-links", "--ofp-tcp-listen-port", "6654", "--wsapi-port", "8081",
+              "ryu.app.ofctl_rest", "controller/remas_emitter.py"]
+    volumes:
+      - ./secrets:/app/secrets:ro
+    depends_on: [mqtt-a, mqtt-b, ryu-a]
+
+  agents-build:          # builds the shared agent image once
+    build: {context: ., dockerfile: docker/agents.Dockerfile}
+    image: remas/agents:latest
+    entrypoint: ["true"]
+    restart: "no"
+
+  topology-a:    {<<: *agent, command: ["topology", "--id", "topology-a"]}
+  topology-b:    {<<: *agent, command: ["topology", "--id", "topology-b"]}
+  routing-a:     {<<: *agent, command: ["routing", "--id", "routing-a"]}
+  routing-b:     {<<: *agent, command: ["routing", "--id", "routing-b"]}
+  resilience-a:  {<<: *agent, command: ["resilience", "--id", "resilience-a"]}
+  resilience-b:  {<<: *agent, command: ["resilience", "--id", "resilience-b"]}
+  intent-a:      {<<: *agent, command: ["intent", "--id", "intent-a"]}
+  intent-b:      {<<: *agent, command: ["intent", "--id", "intent-b"]}
+  green-a:       {<<: *agent, command: ["green", "--id", "green-a"]}
+  green-b:       {<<: *agent, command: ["green", "--id", "green-b"]}
+  flowbuilder-a: {<<: *agent, command: ["flowbuilder", "--id", "flowbuilder-a"]}
+  flowbuilder-b: {<<: *agent, command: ["flowbuilder", "--id", "flowbuilder-b"]}

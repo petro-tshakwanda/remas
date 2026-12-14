@@ -1,0 +1,55 @@
+# REMAS operator intents (Industry 5.0 smart factory + substation edge)
+# Each class maps a traffic type to a match, an egress queue, a routing profile
+# and whether it must be proactively protected against single link failures.
+#   profile: latency  -> min-hop tree (required for protected classes)
+#   profile: green    -> energy-aware tree (follows grid signals)
+# Priorities must be within 11..39 (10 = default best-effort, 40 = detours).
+# 'endpoints' (optional) lists the engineered critical flows [src_ip, dst_ip];
+# the green agent keeps their paths awake.  Without it a class is assumed to
+# reach every destination.  IPs follow experiments/topos.py:factory():
+#   .1 estopA .2 plcA .3 robotA .4 estopB .5 robotB .6 camB .7 plcC .8 robotC
+#   .9 camC .10 ied1 .11 meter1 .12 pvinv .13 bess .14 dtwin .15 hmi .16 ems
+#   .17 mes .18 hist
+# 'flow' (optional) is the token-bucket envelope of EACH engineered flow of the
+# class (burst in bytes, sustained rate in kbit/s) and 'deadline_ms' its
+# end-to-end latency budget.  The intent agent admits an intent set only if the
+# network-calculus bound of every engineered flow meets its deadline
+# (remas/core/nc.py).  The values below are illustrative engineering targets.
+network:
+  link_mbps: 100            # line rate of every switch port
+  per_hop_latency_us: 5     # switching latency of one hop (hardware datasheet value)
+  max_frame_bytes: 1522     # largest frame of a lower-priority class (non-preemption)
+classes:
+  - name: safety            # cobot protective stop / e-stop, protection trip (GOOSE-like)
+    match: {ip_proto: 17, udp_dst: 5000}
+    queue: 2
+    priority: 30
+    profile: latency
+    protect: true
+    endpoints: [[10.0.0.15, 10.0.0.8], [10.0.0.1, 10.0.0.3], [10.0.0.4, 10.0.0.5], [10.0.0.10, 10.0.0.16]]
+    flow: {burst_bytes: 256, rate_kbps: 256}
+    deadline_ms: 2
+  - name: control           # PLC cyclic control, DER/inverter set-points
+    match: {ip_proto: 17, udp_dst: 5001}
+    queue: 1
+    priority: 25
+    profile: latency
+    protect: true
+    endpoints: [[10.0.0.16, 10.0.0.12], [10.0.0.16, 10.0.0.13], [10.0.0.2, 10.0.0.3], [10.0.0.7, 10.0.0.8]]
+    flow: {burst_bytes: 512, rate_kbps: 2048}
+    deadline_ms: 4
+  - name: telemetry         # digital-twin synchronisation, smart-meter readings
+    match: {ip_proto: 17, udp_dst: 5002}
+    queue: 1
+    priority: 20
+    profile: latency
+    protect: false
+    endpoints: [[10.0.0.5, 10.0.0.14], [10.0.0.3, 10.0.0.14], [10.0.0.8, 10.0.0.14], [10.0.0.11, 10.0.0.16], [10.0.0.12, 10.0.0.16]]
+    flow: {burst_bytes: 2048, rate_kbps: 1024}
+    deadline_ms: 20
+  - name: best_effort       # video, file transfer, MES/ERP traffic
+    match: {}
+    queue: 0
+    priority: 10
+    profile: green
+    protect: false

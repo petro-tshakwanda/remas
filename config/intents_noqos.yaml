@@ -1,0 +1,7 @@
+# Baseline for experiment E3: identical classes but every class shares queue 0
+# (no intent-driven isolation).  Protection settings are unchanged.
+classes:
+  - {name: safety,    match: {ip_proto: 17, udp_dst: 5000}, queue: 0, priority: 30, profile: latency, protect: true, endpoints: [[10.0.0.15, 10.0.0.8], [10.0.0.1, 10.0.0.3], [10.0.0.4, 10.0.0.5], [10.0.0.10, 10.0.0.16]]}
+  - {name: control,   match: {ip_proto: 17, udp_dst: 5001}, queue: 0, priority: 25, profile: latency, protect: true, endpoints: [[10.0.0.16, 10.0.0.12], [10.0.0.16, 10.0.0.13], [10.0.0.2, 10.0.0.3], [10.0.0.7, 10.0.0.8]]}
+  - {name: telemetry, match: {ip_proto: 17, udp_dst: 5002}, queue: 0, priority: 20, profile: latency, protect: false, endpoints: [[10.0.0.5, 10.0.0.14], [10.0.0.3, 10.0.0.14], [10.0.0.8, 10.0.0.14], [10.0.0.11, 10.0.0.16], [10.0.0.12, 10.0.0.16]]}
+  - {name: best_effort, match: {}, queue: 0, priority: 10, profile: green, protect: false}

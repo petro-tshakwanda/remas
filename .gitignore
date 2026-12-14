@@ -1,0 +1,9 @@
+secrets/*
+!secrets/.keep
+.env
+.env.secure
+results/
+logs/
+__pycache__/
+*.pyc
+*.log

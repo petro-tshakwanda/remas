@@ -1,0 +1,20 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: "REMAS: Resilient Multi-Agent Microservices for Industry 5.0 Networks"
+version: 1.0.0
+date-released: 2026-12-14
+license: MIT
+repository-code: "https://github.com/petro-tshakwanda/remas"
+authors:
+  - family-names: Tshakwanda
+    given-names: Petro M.
+    affiliation: "Department of Electrical and Computer Engineering, University of New Mexico"
+    email: pmushidi@unm.edu
+  - family-names: Kumar
+    given-names: Harsh
+    affiliation: "R. B. Annis School of Engineering, University of Indianapolis"
+    email: kumarh@uindy.edu
+  - family-names: Giri
+    given-names: Rahul
+    affiliation: "AgileRadioCom LLC"
+    email: rahul@agileradiocom.com
